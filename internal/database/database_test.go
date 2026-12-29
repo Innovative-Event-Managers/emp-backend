@@ -9,18 +9,21 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// isLocal tells if each host that pgx can use for the URL is localhost.
+// tunnelPort is the port of "make db-test-tunnel". It is on localhost, but it goes to the shared test database.
+const tunnelPort = 55433
+
+// isLocal tells if each address that pgx can use for the URL is on localhost and is not the tunnel.
 func isLocal(url string) bool {
 	cfg, err := pgx.ParseConfig(url)
 	if err != nil {
 		return false
 	}
 	for _, fallback := range cfg.Fallbacks {
-		if fallback.Host != "localhost" {
+		if fallback.Host != "localhost" || fallback.Port == tunnelPort {
 			return false
 		}
 	}
-	return cfg.Host == "localhost"
+	return cfg.Host == "localhost" && cfg.Port != tunnelPort
 }
 
 func TestIsLocal(t *testing.T) {
@@ -32,6 +35,8 @@ func TestIsLocal(t *testing.T) {
 		"postgres://a:b@localhost/app?host=db.example.com":             false,
 		"postgres://a:b@localhost,db.example.com/app":                  false,
 		"not a URL localhost":                                          false,
+		"postgres://a:b@localhost:55433/app":                           false,
+		"postgres://a:b@localhost:5432,localhost:55433/app":            false,
 	}
 	for url, want := range tests {
 		if got := isLocal(url); got != want {
