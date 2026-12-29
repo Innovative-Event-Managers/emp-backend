@@ -46,5 +46,5 @@ go test -race ./...   # without TEST_DATABASE_URL, the database test is skipped
   2. Contract, in a later release: remove the old one when no version uses it.
 - Never rename or remove a column in the release that stops its use.
 - A new column with `NOT NULL` needs a default value.
-- The migration and the wait for the lock must be shorter than 3 minutes. After that, Kubernetes stops the pod.
+- The migration and the wait for the lock must be shorter than 165 seconds (`migrateTimeout`). After that, the service stops with an error.
 - A rollback of the image does not roll back the database.
