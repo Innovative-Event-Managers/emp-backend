@@ -26,3 +26,4 @@ pgcli 'postgres://readonly@127.0.0.1:55433/app'
 ```
 
 The user can only read. There is no tunnel to `prod`.
+Test of the branch policy. Do not merge.
