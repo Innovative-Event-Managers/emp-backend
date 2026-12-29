@@ -18,7 +18,7 @@ go vet ./...
 go test -race ./...   # without TEST_DATABASE_URL, the database test is skipped
 ```
 
-`TEST_DATABASE_URL` must point to an empty PostgreSQL on localhost, because the test deletes the schema `public`.
+`TEST_DATABASE_URL` must point to an empty PostgreSQL on localhost, because the test deletes the schema `public`. Never use the port of `make db-test-tunnel` (55433) for it or for `DATABASE_URL`: that is the shared `test` database.
 
 ## Structure
 
