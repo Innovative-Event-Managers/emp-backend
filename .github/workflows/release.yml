@@ -21,11 +21,13 @@ env:
 
 jobs:
   test:
+    name: Checks
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
 
   image:
+    name: Build and push the image
     needs: test
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -60,6 +62,7 @@ jobs:
           docker logout ghcr.io
 
   update-infra:
+    name: Write the tag to emp-infra
     needs: image
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -16,11 +16,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The rulesets of dev and main need the checks "lint", "vet", "test" and "image-check".
-  # Do not rename these jobs. The release workflow has a job "image", so do not use that name here.
+  # The rulesets of dev and main need the names of these four jobs. Do not change a name without the rulesets,
+  # and do not use the same name in a different workflow.
   # Do not add a path filter: a check that does not start blocks the merge.
   lint:
-    name: lint
+    name: Lint and format
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -49,7 +49,7 @@ jobs:
           go mod tidy -diff
 
   vet:
-    name: vet
+    name: Go static analysis
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -65,7 +65,7 @@ jobs:
         run: go vet ./...
 
   test:
-    name: test
+    name: Go tests with PostgreSQL
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     services:
@@ -94,7 +94,7 @@ jobs:
         run: go test -race -count=1 ./...
 
   image-check:
-    name: image-check
+    name: Image build and start
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     services:
