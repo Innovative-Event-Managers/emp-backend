@@ -24,8 +24,9 @@ const (
 	pingTimeout     = 10 * time.Second
 )
 
-// The lock wait is 150 seconds. The startup probe permits 180 seconds for the
-// first ping, the lock wait and the migrations together.
+// The lock wait is 150 seconds, because goose takes the retry period in seconds.
+// The startup probe permits 180 seconds for the first ping, the lock wait and
+// the migrations together.
 const (
 	migrateTimeout   = 165 * time.Second
 	lockRetrySeconds = 2
