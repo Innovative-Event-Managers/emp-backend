@@ -1,0 +1,48 @@
+# emp-backend
+
+Go backend of the Events Platform. It uses PostgreSQL and runs in Kubernetes. The manifests are in the repository `emp-infra`.
+
+## Rules
+
+- This repository is public. Never add a secret value, an email address or a private IP address. Secrets are in Doppler.
+- `dev` and `main` accept changes only through a pull request. Only `dev` can go into `main`, with a merge commit and never with a squash.
+- A merge to `dev` changes `test`. A merge to `main` changes production. Ask user before each merge.
+- Run the checks below before each commit.
+
+## Checks
+
+```bash
+gofmt -l .            # must print nothing
+go vet ./...
+go test -race ./...   # without TEST_DATABASE_URL, the database test is skipped
+```
+
+`TEST_DATABASE_URL` must point to an empty PostgreSQL on localhost, because the test deletes the schema `public`.
+
+## Structure
+
+- `cmd/api`: start and stop of the process. No business logic.
+- `internal/config`: settings from the environment. `APP_ENV` comes from Doppler, `DATABASE_URL` from CloudNativePG.
+- `internal/database`: the connection pool and the migrations.
+- `internal/httpapi`: the HTTP routes.
+
+## Conventions
+
+- **Contract with the cluster:** port 8080, user 65532, a read-only root file system, `/healthz` and `/readyz`. `/healthz` never uses the database.
+- **Errors:** add context with `fmt.Errorf("...: %w", err)`. Log an error one time, at the top. Do not send internal errors to the client.
+- **Logs:** use `log/slog`. Never log a secret, a token, a URL with a password or personal data.
+- **Context:** each function that does I/O takes a `context.Context` first. Each external call has a timeout.
+- **SQL:** use parameters (`$1`). Never make SQL from strings that contain input. Close all rows.
+- **Connections:** the pool has a maximum of 12 for each copy. `pg-prod` permits 100, and up to 5 copies run during an update. Do not increase the pool without this calculation.
+- **Dependencies:** add one only if the standard library is not sufficient.
+
+## Migrations
+
+- Files are in `internal/database/migrations`, with the name `NNNNN_name.sql` and the goose format. Never change a file that is in `dev` or `main`. Add a new one.
+- The old and the new version run together during an update. Thus each migration must work with both versions (expand and contract):
+  1. Expand: add the new column or table. The code writes to both.
+  2. Contract, in a later release: remove the old one when no version uses it.
+- Never rename or remove a column in the release that stops its use.
+- A new column with `NOT NULL` needs a default value.
+- The migration and the wait for the lock must be shorter than 3 minutes. After that, Kubernetes stops the pod.
+- A rollback of the image does not roll back the database.
