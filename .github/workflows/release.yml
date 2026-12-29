@@ -1,0 +1,112 @@
+name: Release
+
+on:
+  push:
+    branches: [dev, main]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+# One group for each branch. A newer commit replaces a release that waits, but
+# a release of dev never cancels a release of main.
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/innovative-event-managers/emp-backend
+
+jobs:
+  test:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  image:
+    name: Build and push the image
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set the tag
+        id: tag
+        run: |
+          case "$GITHUB_REF_NAME" in
+            dev) prefix=dev ;;
+            main) prefix=prod ;;
+            *) echo "::error::Unexpected branch"; exit 1 ;;
+          esac
+          echo "tag=${prefix}-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push the image
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker build --tag "$IMAGE:$TAG" --build-arg VERSION="$TAG" .
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:$TAG"
+          docker logout ghcr.io
+
+  update-infra:
+    name: Write the tag to emp-infra
+    needs: image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Get a token for emp-infra
+        id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.GITOPS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GITOPS_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: emp-infra
+          permission-contents: write
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/emp-infra
+          ref: main
+          token: ${{ steps.app.outputs.token }}
+
+      - name: Write the new tag
+        env:
+          TAG: ${{ needs.image.outputs.tag }}
+          APP_SLUG: ${{ steps.app.outputs.app-slug }}
+        run: |
+          case "$TAG" in
+            dev-*) file=apps/overlays/test/kustomization.yaml ;;
+            prod-*) file=apps/overlays/prod/kustomization.yaml ;;
+            *) echo "::error::Unexpected tag"; exit 1 ;;
+          esac
+          sed -i -E "s/^(    newTag: ).*/\1${TAG}/" "$file"
+          test "$(grep -c "^    newTag: ${TAG}$" "$file")" = 1
+          if git diff --quiet; then
+            echo "The tag is already ${TAG}."
+            exit 0
+          fi
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "${APP_SLUG}[bot]@users.noreply.github.com"
+          git commit --quiet --all --message "Deploy emp-backend ${TAG}"
+          for attempt in 1 2 3; do
+            if git push origin HEAD:main; then exit 0; fi
+            echo "Push ${attempt} failed. Another commit was possibly first."
+            sleep $((attempt * 2))
+            git pull --rebase origin main
+          done
+          git push origin HEAD:main
