@@ -12,6 +12,7 @@ Go backend of the Events Platform. It uses PostgreSQL and runs in Kubernetes. Th
 ## Checks
 
 ```bash
+actionlint            # for a change in .github/workflows
 gofmt -l .            # must print nothing
 go vet ./...
 go test -race ./...   # without TEST_DATABASE_URL, the database test is skipped
@@ -35,6 +36,7 @@ go test -race ./...   # without TEST_DATABASE_URL, the database test is skipped
 - **SQL:** use parameters (`$1`). Never make SQL from strings that contain input. Close all rows.
 - **Connections:** the pool has a maximum of 12 for each copy. `pg-prod` permits 100, and up to 5 copies run during an update. Do not increase the pool without this calculation.
 - **Dependencies:** add one only if the standard library is not sufficient.
+- **Names:** package-level names have no `_` prefix. This is different from the Uber guide.
 
 ## Migrations
 

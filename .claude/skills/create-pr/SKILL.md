@@ -12,10 +12,9 @@ Arguments: `$ARGUMENTS`
 
 ## 1. Examine the branch
 
-The base is the branch that the user gave, or the default branch of the repository. Read the commits and the full diff, not only the commit messages:
+The base is the branch that the user gave. If there is none, use `dev`. Use `main` only if the current branch is `dev`, because only `dev` can go into `main`. Read the commits and the full diff, not only the commit messages:
 
 ```bash
-gh repo view --json defaultBranchRef -q .defaultBranchRef.name
 gh pr list --head <branch> --state open --json number,url,isDraft
 git fetch origin <base>
 git status --short

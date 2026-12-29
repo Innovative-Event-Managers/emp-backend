@@ -24,8 +24,10 @@ const (
 	pingTimeout     = 10 * time.Second
 )
 
-// The lock wait is 150 seconds. The startup probe permits 180 seconds.
+// The lock wait is 150 seconds. The startup probe permits 180 seconds for the
+// first ping, the lock wait and the migrations together.
 const (
+	migrateTimeout   = 165 * time.Second
 	lockRetrySeconds = 2
 	lockRetries      = 75
 )
@@ -59,6 +61,9 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 // Migrate applies the new migrations. A PostgreSQL advisory lock makes sure
 // that only one copy of the service changes the database at a time.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	ctx, cancel := context.WithTimeout(ctx, migrateTimeout)
+	defer cancel()
+
 	files, err := fs.Sub(migrationFiles, "migrations")
 	if err != nil {
 		return fmt.Errorf("read the migration files: %w", err)

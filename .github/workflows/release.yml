@@ -6,6 +6,10 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 # One group for each branch. A newer commit replaces a release that waits, but
 # a release of dev never cancels a release of main.
 concurrency:

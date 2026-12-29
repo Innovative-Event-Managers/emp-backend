@@ -7,6 +7,10 @@ on:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   # The ruleset of main needs the check "source-branch". Do not rename this job.
   source-branch:
