@@ -5,7 +5,40 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
+
+// isLocal tells if each host that pgx can use for the URL is localhost.
+func isLocal(url string) bool {
+	cfg, err := pgx.ParseConfig(url)
+	if err != nil {
+		return false
+	}
+	for _, fallback := range cfg.Fallbacks {
+		if fallback.Host != "localhost" {
+			return false
+		}
+	}
+	return cfg.Host == "localhost"
+}
+
+func TestIsLocal(t *testing.T) {
+	tests := map[string]bool{
+		"postgres://a:b@localhost:5432/app":                            true,
+		"postgres://a:b@db.example.com/app":                            false,
+		"postgres://a:localhost@db.example.com/app":                    false,
+		"postgres://a:b@db.example.com/app?application_name=localhost": false,
+		"postgres://a:b@localhost/app?host=db.example.com":             false,
+		"postgres://a:b@localhost,db.example.com/app":                  false,
+		"not a URL localhost":                                          false,
+	}
+	for url, want := range tests {
+		if got := isLocal(url); got != want {
+			t.Errorf("isLocal(%q) = %v, want %v", url, got, want)
+		}
+	}
+}
 
 // TestMigrateTogether starts several copies at the same time, as the HPA can do.
 // It deletes the schema "public", so it must never use a real database.
@@ -17,7 +50,7 @@ func TestMigrateTogether(t *testing.T) {
 		}
 		t.Skip("TEST_DATABASE_URL is empty")
 	}
-	if !strings.Contains(url, "localhost") {
+	if !isLocal(url) {
 		t.Fatal("TEST_DATABASE_URL must point to localhost")
 	}
 	ctx := t.Context()
