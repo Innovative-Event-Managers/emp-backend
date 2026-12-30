@@ -31,6 +31,8 @@ var ddls embed.FS
 // yearFS lets goose find the files in the year folders, because goose reads only one folder.
 type yearFS struct{ embed.FS }
 
+var _ fs.GlobFS = yearFS{}
+
 func (f yearFS) Glob(pattern string) ([]string, error) {
 	return fs.Glob(f.FS, "ddls/*/"+pattern)
 }
@@ -79,7 +81,7 @@ func (m *Migrator) provider() (*goose.Provider, error) {
 	}
 
 	db := stdlib.OpenDBFromPool(m.pool)
-	provider, err := goose.NewProvider(goose.DialectPostgres, db, yearFS{ddls}, goose.WithSessionLocker(locker))
+	provider, err := goose.NewProvider(goose.DialectPostgres, db, yearFS{FS: ddls}, goose.WithSessionLocker(locker))
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("prepare the migrations: %w", err), db.Close())
 	}
