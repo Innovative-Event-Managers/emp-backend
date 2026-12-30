@@ -3,6 +3,7 @@ module github.com/Innovative-Event-Managers/emp-backend
 go 1.27.5
 
 require (
+	github.com/caarlos0/env/v11 v11.4.2
 	github.com/exaring/otelpgx v0.14.0
 	github.com/jackc/pgx/v5 v5.14.1
 	github.com/pressly/goose/v3 v3.30.2
