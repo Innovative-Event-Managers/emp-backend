@@ -30,6 +30,9 @@ go.work.sum
 .env
 .env.*
 
+# AI Infra
+/docs/superpowers/*
+
 # Editor/IDE
 # .idea/
 # .vscode/
