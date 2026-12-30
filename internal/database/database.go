@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/exaring/otelpgx"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
@@ -45,6 +46,11 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	}
 	cfg.MaxConns = maxConns
 	cfg.MaxConnIdleTime = maxConnIdleTime
+	// Only a query that belongs to a request gets a trace. The trace has the SQL text with $1,
+	// but not the parameters. Do not add otelpgx.WithIncludeQueryParameters.
+	// The trace also has the text of a database error, and that text can contain an input value.
+	// Before you add a query with personal data, examine otelpgx.WithSpanErrorFilter.
+	cfg.ConnConfig.Tracer = otelpgx.NewTracer(otelpgx.WithDisableConnectionDetailsInAttributes())
 
 	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {

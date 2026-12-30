@@ -1,7 +1,7 @@
 # Local development. README.md tells how to prepare the computer.
 .PHONY: local-storage-up local-storage-down run-local-app test
 
-# Starts the local databases and MinIO, and waits until they are ready.
+# Starts the local services, and waits until the databases and MinIO are ready.
 local-storage-up:
 	docker compose up --detach --wait
 
@@ -10,8 +10,10 @@ local-storage-down:
 	docker compose down
 
 # Runs the backend on http://localhost:8080. The settings come from Doppler, always from "local".
+# The traces go to http://localhost:10428/select/vmui
 run-local-app: local-storage-up
-	doppler run --project be --config local -- go run ./cmd/api
+	OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=http://localhost:10428/insert/opentelemetry/v1/traces \
+		doppler run --project be --config local -- go run ./cmd/api
 
 # Runs all tests. The address is fixed here, so that the tests cannot use a different database by accident.
 test:

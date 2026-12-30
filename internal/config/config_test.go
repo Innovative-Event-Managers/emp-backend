@@ -5,13 +5,35 @@ import (
 	"testing"
 )
 
+const tracesKey = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
+
 func TestLoad(t *testing.T) {
-	const url = "postgres://user:secret-password@db/app"
+	const (
+		url    = "postgres://user:secret-password@db/app"
+		traces = "http://traces:10428/insert"
+	)
 	tests := map[string]struct {
-		env     map[string]string
-		wantErr []string
+		env        map[string]string
+		wantTraces string
+		wantErr    []string
 	}{
-		"complete":      {env: map[string]string{"APP_ENV": "test", "DATABASE_URL": url}},
+		"complete": {
+			env:        map[string]string{"APP_ENV": "test", "DATABASE_URL": url, tracesKey: traces},
+			wantTraces: traces,
+		},
+		"without traces": {env: map[string]string{"APP_ENV": "test", "DATABASE_URL": url}},
+		"traces without a scheme": {
+			env:     map[string]string{"APP_ENV": "test", "DATABASE_URL": url, tracesKey: "traces:10428/secret-password"},
+			wantErr: []string{tracesKey},
+		},
+		"traces without a host": {
+			env:     map[string]string{"APP_ENV": "test", "DATABASE_URL": url, tracesKey: "http:///insert"},
+			wantErr: []string{tracesKey},
+		},
+		"traces with a wrong escape": {
+			env:     map[string]string{"APP_ENV": "test", "DATABASE_URL": url, tracesKey: "http://traces/%zz-secret-password"},
+			wantErr: []string{tracesKey},
+		},
 		"empty":         {env: nil, wantErr: []string{"APP_ENV", "DATABASE_URL"}},
 		"wrong APP_ENV": {env: map[string]string{"APP_ENV": "staging", "DATABASE_URL": url}, wantErr: []string{"APP_ENV"}},
 	}
@@ -22,7 +44,7 @@ func TestLoad(t *testing.T) {
 				if err != nil {
 					t.Fatalf("unexpected error: %v", err)
 				}
-				if cfg.AppEnv != "test" || cfg.DatabaseURL != url {
+				if cfg.AppEnv != "test" || cfg.DatabaseURL != url || cfg.TracesURL != tt.wantTraces {
 					t.Fatalf("unexpected config for %q", cfg.AppEnv)
 				}
 				return
