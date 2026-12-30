@@ -15,23 +15,25 @@ Go backend of the Events Platform. It uses PostgreSQL and runs in Kubernetes. Th
 actionlint            # for a change in .github/workflows
 gofmt -l .            # must print nothing
 go vet ./...
-go test -race ./...   # without TEST_DATABASE_URL, the database test is skipped
+make test             # needs Docker. Plain "go test" skips the database test
 ```
 
-`TEST_DATABASE_URL` must point to an empty PostgreSQL on localhost, because the test deletes the schema `public`. Never use the port of `make db-test-tunnel` (55433) for it or for `DATABASE_URL`: that is the shared `test` database.
+The database test deletes the schema `public`. It accepts only the database `app_tests_only` on localhost, which `docker-compose.yml` and CI make. Do not weaken this check, and never set `TEST_DATABASE_URL` in Doppler. Never use the port of `make test-db-tunnel` (55433) for it or for `DATABASE_URL`: that is the shared `test` database.
 
 ## Structure
 
 - `cmd/api`: start and stop of the process. No business logic.
-- `internal/config`: settings from the environment. `APP_ENV` comes from Doppler, `DATABASE_URL` from CloudNativePG.
+- `internal/config`: settings from the environment. `APP_ENV` comes from Doppler, `DATABASE_URL` from CloudNativePG. On a developer computer, both come from the Doppler config `local`.
 - `internal/database`: the connection pool and the migrations.
-- `internal/httpapi`: the HTTP routes.
+- `internal/httpapi`: the HTTP routes. `observe` makes one log line and one trace for each request.
+- `internal/telemetry`: the start of the traces, and the `trace_id` in the logs. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` comes from the Deployment or the `Makefile`. If it is empty, there are no traces, and the service works as usual.
 
 ## Conventions
 
 - **Contract with the cluster:** port 8080, user 65532, a read-only root file system, `/healthz` and `/readyz`. `/healthz` never uses the database.
 - **Errors:** add context with `fmt.Errorf("...: %w", err)`. Log an error one time, at the top. Do not send internal errors to the client.
-- **Logs:** use `log/slog`. Never log a secret, a token, a URL with a password or personal data.
+- **Logs:** use `log/slog`. Use the functions with a context (`slog.InfoContext`), because they add the `trace_id`. Never log a secret, a token, a URL with a password or personal data.
+- **Traces:** give the `ctx` of the request to each function, so that a database query is part of its trace. The same rule as for logs applies to span attributes. Never put a secret or personal data in a URL path, because the path is saved. Do not turn on query parameters in `otelpgx`. Make a span by hand only for a slow step that is not a request or a query.
 - **Context:** each function that does I/O takes a `context.Context` first. Each external call has a timeout.
 - **SQL:** use parameters (`$1`). Never make SQL from strings that contain input. Close all rows.
 - **Connections:** the pool has a maximum of 12 for each copy. `pg-prod` permits 100, and up to 5 copies run during an update. Do not increase the pool without this calculation.
