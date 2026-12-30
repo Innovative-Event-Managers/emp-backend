@@ -12,8 +12,13 @@ import (
 // tunnelPort is the port of "make db-test-tunnel". It is on localhost, but it goes to the shared test database.
 const tunnelPort = 55433
 
-// isLocal tells if each address that pgx can use for the URL is on localhost and is not the tunnel.
-func isLocal(url string) bool {
+// testDatabase is the only database name that the test accepts. The development database and the
+// databases in the cluster have different names.
+const testDatabase = "app_tests_only"
+
+// isTestsOnly tells if the test can delete all data at the URL. The database must have the correct name,
+// and each address that pgx can use must be on localhost and must not be the tunnel.
+func isTestsOnly(url string) bool {
 	cfg, err := pgx.ParseConfig(url)
 	if err != nil {
 		return false
@@ -23,24 +28,28 @@ func isLocal(url string) bool {
 			return false
 		}
 	}
-	return cfg.Host == "localhost" && cfg.Port != tunnelPort
+	return cfg.Host == "localhost" && cfg.Port != tunnelPort && cfg.Database == testDatabase
 }
 
-func TestIsLocal(t *testing.T) {
+func TestIsTestsOnly(t *testing.T) {
 	tests := map[string]bool{
-		"postgres://a:b@localhost:5432/app":                            true,
-		"postgres://a:b@db.example.com/app":                            false,
-		"postgres://a:localhost@db.example.com/app":                    false,
-		"postgres://a:b@db.example.com/app?application_name=localhost": false,
-		"postgres://a:b@localhost/app?host=db.example.com":             false,
-		"postgres://a:b@localhost,db.example.com/app":                  false,
-		"not a URL localhost":                                          false,
-		"postgres://a:b@localhost:55433/app":                           false,
-		"postgres://a:b@localhost:5432,localhost:55433/app":            false,
+		"postgres://a:b@localhost:5432/app_tests_only":                            true,
+		"postgres://a:b@db.example.com/app_tests_only":                            false,
+		"postgres://a:localhost@db.example.com/app_tests_only":                    false,
+		"postgres://a:b@db.example.com/app_tests_only?application_name=localhost": false,
+		"postgres://a:b@localhost/app_tests_only?host=db.example.com":             false,
+		"postgres://a:b@localhost,db.example.com/app_tests_only":                  false,
+		"postgres://a:b@localhost:5432/app":                                       false,
+		"postgres://a:b@localhost:15432/app_dev":                                  false,
+		"postgres://a:b@localhost:15434":                                          false,
+		"postgres://a:b@localhost/app_tests_only?dbname=app_dev":                  false,
+		"not a URL localhost":                                                     false,
+		"postgres://a:b@localhost:55433/app_tests_only":                           false,
+		"postgres://a:b@localhost:5432,localhost:55433/app_tests_only":            false,
 	}
 	for url, want := range tests {
-		if got := isLocal(url); got != want {
-			t.Errorf("isLocal(%q) = %v, want %v", url, got, want)
+		if got := isTestsOnly(url); got != want {
+			t.Errorf("isTestsOnly(%q) = %v, want %v", url, got, want)
 		}
 	}
 }
@@ -55,8 +64,8 @@ func TestMigrateTogether(t *testing.T) {
 		}
 		t.Skip("TEST_DATABASE_URL is empty")
 	}
-	if !isLocal(url) {
-		t.Fatal("TEST_DATABASE_URL must point to localhost")
+	if !isTestsOnly(url) {
+		t.Fatal("TEST_DATABASE_URL must point to the database " + testDatabase + " on localhost. Use: make test")
 	}
 	ctx := t.Context()
 
