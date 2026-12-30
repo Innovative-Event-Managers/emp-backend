@@ -1,0 +1,49 @@
+name: emp-backend
+
+services:
+  # The development database. Its data stays when the containers stop.
+  local-db-dev:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: app_dev
+    ports: ["127.0.0.1:15432:5432"]
+    volumes: ["db-dev:/var/lib/postgresql"]
+    healthcheck: &postgres-health
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Only for "make test". The tests delete all its data, and it is only in memory.
+  local-db-tests-only:
+    image: postgres:18.7-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: app_tests_only
+    ports: ["127.0.0.1:15434:5432"]
+    tmpfs: ["/var/lib/postgresql"]
+    healthcheck: *postgres-health
+
+  # S3-compatible storage in place of Cloudflare R2.
+  local-minio:
+    image: pgsty/silo:RELEASE.2026-12-26T00-00-00Z@sha256:4689ceceda2aa0fd266c3c25036442a5c3af47abff78598a29c6df567c0942b8
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: local-admin
+      MINIO_ROOT_PASSWORD: local-only
+    ports:
+      - "127.0.0.1:9000:9000" # S3 API
+      - "127.0.0.1:9001:9001" # web console
+    volumes: ["minio:/data"]
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  db-dev:
+  minio:

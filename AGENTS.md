@@ -15,15 +15,15 @@ Go backend of the Events Platform. It uses PostgreSQL and runs in Kubernetes. Th
 actionlint            # for a change in .github/workflows
 gofmt -l .            # must print nothing
 go vet ./...
-go test -race ./...   # without TEST_DATABASE_URL, the database test is skipped
+make test             # needs Docker. Plain "go test" skips the database test
 ```
 
-`TEST_DATABASE_URL` must point to an empty PostgreSQL on localhost, because the test deletes the schema `public`. Never use the port of `make db-test-tunnel` (55433) for it or for `DATABASE_URL`: that is the shared `test` database.
+The database test deletes the schema `public`. It accepts only the database `app_tests_only` on localhost, which `docker-compose.yml` and CI make. Do not weaken this check, and never set `TEST_DATABASE_URL` in Doppler. Never use the port of `make db-test-tunnel` (55433) for it or for `DATABASE_URL`: that is the shared `test` database.
 
 ## Structure
 
 - `cmd/api`: start and stop of the process. No business logic.
-- `internal/config`: settings from the environment. `APP_ENV` comes from Doppler, `DATABASE_URL` from CloudNativePG.
+- `internal/config`: settings from the environment. `APP_ENV` comes from Doppler, `DATABASE_URL` from CloudNativePG. On a developer computer, both come from the Doppler config `local`.
 - `internal/database`: the connection pool and the migrations.
 - `internal/httpapi`: the HTTP routes.
 
