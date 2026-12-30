@@ -2,7 +2,7 @@ name: emp-backend
 
 services:
   # The development database. Its data stays when the containers stop.
-  local-db-dev:
+  local-db:
     image: postgres:18.7-alpine
     environment:
       POSTGRES_USER: app
@@ -17,7 +17,7 @@ services:
       retries: 30
 
   # Only for "make test". The tests delete all its data, and it is only in memory.
-  local-db-tests-only:
+  tests-only-db:
     image: postgres:18.7-alpine
     environment:
       POSTGRES_USER: app
@@ -27,8 +27,8 @@ services:
     tmpfs: ["/var/lib/postgresql"]
     healthcheck: *postgres-health
 
-  # S3-compatible storage in place of Cloudflare R2.
-  local-minio:
+  # S3-compatible storage in place of Cloudflare R2. Uses pgsty/silo
+  local-s3:
     image: pgsty/silo:RELEASE.2026-12-26T00-00-00Z@sha256:4689ceceda2aa0fd266c3c25036442a5c3af47abff78598a29c6df567c0942b8
     command: ["server", "/data", "--console-address", ":9001"]
     environment:

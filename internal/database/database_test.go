@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// tunnelPort is the port of "make db-test-tunnel". It is on localhost, but it goes to the shared test database.
+// tunnelPort is the port of "make test-db-tunnel". It is on localhost, but it goes to the shared test database.
 const tunnelPort = 55433
 
 // testDatabase is the only database name that the test accepts. The development database and the

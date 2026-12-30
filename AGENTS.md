@@ -18,7 +18,7 @@ go vet ./...
 make test             # needs Docker. Plain "go test" skips the database test
 ```
 
-The database test deletes the schema `public`. It accepts only the database `app_tests_only` on localhost, which `docker-compose.yml` and CI make. Do not weaken this check, and never set `TEST_DATABASE_URL` in Doppler. Never use the port of `make db-test-tunnel` (55433) for it or for `DATABASE_URL`: that is the shared `test` database.
+The database test deletes the schema `public`. It accepts only the database `app_tests_only` on localhost, which `docker-compose.yml` and CI make. Do not weaken this check, and never set `TEST_DATABASE_URL` in Doppler. Never use the port of `make test-db-tunnel` (55433) for it or for `DATABASE_URL`: that is the shared `test` database.
 
 ## Structure
 
