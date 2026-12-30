@@ -78,8 +78,8 @@ func TestLoad(t *testing.T) {
 }
 
 // No field of Config can cause a type error, so this test has its own struct.
-// Both fields have the name Timeout, because the error must show which variable is wrong.
-func TestWithoutValues(t *testing.T) {
+// All fields have the name Timeout, because the error must show which variable is wrong.
+func TestWithoutValuesNamesTheVariable(t *testing.T) {
 	type group struct {
 		First struct {
 			Timeout time.Duration `env:"FIRST_TIMEOUT" envDefault:"5s"`
@@ -87,19 +87,19 @@ func TestWithoutValues(t *testing.T) {
 		Second struct {
 			Timeout time.Duration `env:"SECOND_TIMEOUT"`
 		}
+		Expanded struct {
+			Timeout time.Duration `env:"EXPANDED_TIMEOUT,expand"`
+		}
 		List []struct {
 			Timeout time.Duration `env:"TIMEOUT"`
 		} `envPrefix:"LIST"`
 	}
-	secret := errors.New("secret-password")
-
 	tests := map[string]struct {
 		vars map[string]string
-		err  error // in place of the error of the library
 		want string
 	}{
 		"no error": {vars: map[string]string{"FIRST_TIMEOUT": "1s", "SECOND_TIMEOUT": "2s"}},
-		"wrong type": {
+		"one wrong type": {
 			vars: map[string]string{"FIRST_TIMEOUT": "1s", "SECOND_TIMEOUT": "secret-password"},
 			want: "SECOND_TIMEOUT has a wrong value",
 		},
@@ -107,10 +107,51 @@ func TestWithoutValues(t *testing.T) {
 			vars: map[string]string{"FIRST_TIMEOUT": "secret-password", "SECOND_TIMEOUT": "secret-password"},
 			want: "FIRST_TIMEOUT has a wrong value\nSECOND_TIMEOUT has a wrong value",
 		},
-		"wrong type in a list": {
-			vars: map[string]string{"LIST_0_TIMEOUT": "secret-password"},
-			want: "a variable has a wrong value",
+		"correct variable that uses a different one": {
+			vars: map[string]string{"BASE": "5", "EXPANDED_TIMEOUT": "${BASE}s", "SECOND_TIMEOUT": "secret-password"},
+			want: "SECOND_TIMEOUT has a wrong value",
 		},
+		"wrong type in a list": {
+			vars: map[string]string{"SECOND_TIMEOUT": "secret-password", "LIST_0_TIMEOUT": "secret-password"},
+			want: "SECOND_TIMEOUT has a wrong value\nLIST_0_TIMEOUT has a wrong value",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := env.ParseAsWithOptions[group](env.Options{Environment: tt.vars})
+			checkError(t, withoutValues[group](err, tt.vars), tt.want)
+		})
+	}
+}
+
+// A wrong default is an error in the code. It must not blame the variables that are correct.
+func TestWithoutValuesWrongDefault(t *testing.T) {
+	type group struct {
+		Timeout time.Duration `env:"TIMEOUT" envDefault:"secret-password"`
+		Limit   int           `env:"LIMIT"`
+	}
+	tests := map[string]struct {
+		limit string
+		want  string
+	}{
+		"correct variable": {limit: "1", want: "a variable has a wrong value"},
+		"wrong variable":   {limit: "secret-password", want: "LIMIT has a wrong value\na variable has a wrong value"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			vars := map[string]string{"LIMIT": tt.limit}
+			_, err := env.ParseAsWithOptions[group](env.Options{Environment: vars})
+			checkError(t, withoutValues[group](err, vars), tt.want)
+		})
+	}
+}
+
+func TestWithoutValuesOtherErrors(t *testing.T) {
+	secret := errors.New("secret-password")
+	tests := map[string]struct {
+		err  error
+		want string
+	}{
 		"not set": {
 			err:  env.AggregateError{Errors: []error{env.VarIsNotSetError{Key: "TOKEN"}}},
 			want: `required environment variable "TOKEN" is not set`,
@@ -123,17 +164,19 @@ func TestWithoutValues(t *testing.T) {
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			err := tt.err
-			if err == nil {
-				_, err = env.ParseAsWithOptions[group](env.Options{Environment: tt.vars})
-			}
-			got := ""
-			if err := withoutValues[group](err, tt.vars); err != nil {
-				got = err.Error()
-			}
-			if got != tt.want {
-				t.Errorf("got the error %q, want %q", got, tt.want)
-			}
+			checkError(t, withoutValues[Config](tt.err, nil), tt.want)
 		})
+	}
+}
+
+// checkError compares the full text of err. An empty want means no error.
+func checkError(t *testing.T, err error, want string) {
+	t.Helper()
+	got := ""
+	if err != nil {
+		got = err.Error()
+	}
+	if got != want {
+		t.Errorf("got the error %q, want %q", got, want)
 	}
 }

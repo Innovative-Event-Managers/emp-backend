@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 
 	"github.com/caarlos0/env/v11"
@@ -16,14 +17,17 @@ type Config struct {
 	Traces Traces
 }
 
+// App holds the settings of the service as a whole.
 type App struct {
 	Env string `env:"APP_ENV"` // from Doppler. validate also refuses an empty value
 }
 
+// DB holds the settings of the database.
 type DB struct {
 	URL string `env:"DATABASE_URL,notEmpty"` // from the Secret that CloudNativePG makes
 }
 
+// Traces holds the settings of the trace export.
 type Traces struct {
 	URL string `env:"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"` // from the Deployment. Empty means that traces are off
 }
@@ -62,44 +66,62 @@ func withoutValues[T any](err error, vars map[string]string) error {
 		return fmt.Errorf("read the environment: %T", err)
 	}
 	var errs []error
-	var wrongType bool
 	for _, e := range all.Errors {
 		switch e := e.(type) {
 		case env.EmptyVarError, env.VarIsNotSetError: // they contain only the name
 			errs = append(errs, e)
 		case env.ParseError:
-			wrongType = true
+			// wrongTypes finds the variable below, because e has only the name of the field.
 		default:
 			errs = append(errs, fmt.Errorf("read the environment: %T", e))
 		}
 	}
-	if wrongType {
-		names := wrongTypes[T](vars)
-		if len(names) == 0 { // the library does not list the variables of a slice of structs
-			names = []string{"a variable"}
-		}
-		for _, name := range names {
-			errs = append(errs, fmt.Errorf("%s has a wrong value", name))
-		}
+	names := wrongTypes[T](err, vars)
+	if len(names) < countParseErrors(err) { // for example, a wrong default in a tag
+		names = append(names, "a variable")
+	}
+	for _, name := range names {
+		errs = append(errs, fmt.Errorf("%s has a wrong value", name))
 	}
 	return errors.Join(errs...)
 }
 
 // wrongTypes returns the names of the variables that do not agree with the type of their field.
-// A ParseError contains only the name of the field, so this parses each variable alone.
-func wrongTypes[T any](vars map[string]string) []string {
-	params, err := env.GetFieldParams(new(T))
+// It removes one variable at a time: if there are fewer type errors, that variable is wrong.
+// shortcut: it names only the first wrong item of a list, change this if Config gets a list.
+func wrongTypes[T any](err error, vars map[string]string) []string {
+	total := countParseErrors(err)
+	if total == 0 {
+		return nil
+	}
+	params, err := env.GetFieldParamsWithOptions(new(T), env.Options{Environment: vars})
 	if err != nil {
 		return nil
 	}
 	var names []string
 	for _, p := range params {
-		one := map[string]string{p.Key: vars[p.Key]}
-		if _, err := env.ParseAsWithOptions[T](env.Options{Environment: one}); errors.Is(err, env.ParseError{}) {
+		rest := maps.Clone(vars)
+		delete(rest, p.Key)
+		_, err := env.ParseAsWithOptions[T](env.Options{Environment: rest})
+		if countParseErrors(err) < total {
 			names = append(names, p.Key)
 		}
 	}
 	return names
+}
+
+func countParseErrors(err error) int {
+	var all env.AggregateError
+	if !errors.As(err, &all) {
+		return 0
+	}
+	n := 0
+	for _, e := range all.Errors {
+		if _, ok := e.(env.ParseError); ok {
+			n++
+		}
+	}
+	return n
 }
 
 func isHTTPURL(s string) bool {
