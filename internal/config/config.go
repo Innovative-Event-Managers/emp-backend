@@ -31,8 +31,9 @@ type Traces struct {
 // Load reads the settings from environ, which has the form of os.Environ, and
 // returns all problems together. The errors contain names only, never values.
 func Load(environ []string) (Config, error) {
-	cfg, err := env.ParseAsWithOptions[Config](env.Options{Environment: env.ToMap(environ)})
-	return cfg, errors.Join(withoutValues(err), cfg.App.validate(), cfg.Traces.validate())
+	vars := env.ToMap(environ)
+	cfg, err := env.ParseAsWithOptions[Config](env.Options{Environment: vars})
+	return cfg, errors.Join(withoutValues[Config](err, vars), cfg.App.validate(), cfg.Traces.validate())
 }
 
 func (a App) validate() error {
@@ -51,8 +52,8 @@ func (t Traces) validate() error {
 }
 
 // withoutValues replaces the errors of caarlos0/env, because the library puts
-// the value of a variable in its error text.
-func withoutValues(err error) error {
+// the value of a variable in its error text. T and vars are the ones that caused err.
+func withoutValues[T any](err error, vars map[string]string) error {
 	if err == nil {
 		return nil
 	}
@@ -60,18 +61,45 @@ func withoutValues(err error) error {
 	if !errors.As(err, &all) {
 		return fmt.Errorf("read the environment: %T", err)
 	}
-	errs := make([]error, 0, len(all.Errors))
+	var errs []error
+	var wrongType bool
 	for _, e := range all.Errors {
 		switch e := e.(type) {
 		case env.EmptyVarError, env.VarIsNotSetError: // they contain only the name
 			errs = append(errs, e)
 		case env.ParseError:
-			errs = append(errs, fmt.Errorf("the field %s of type %s has a wrong value", e.Name, e.Type))
+			wrongType = true
 		default:
 			errs = append(errs, fmt.Errorf("read the environment: %T", e))
 		}
 	}
+	if wrongType {
+		names := wrongTypes[T](vars)
+		if len(names) == 0 { // the library does not list the variables of a slice of structs
+			names = []string{"a variable"}
+		}
+		for _, name := range names {
+			errs = append(errs, fmt.Errorf("%s has a wrong value", name))
+		}
+	}
 	return errors.Join(errs...)
+}
+
+// wrongTypes returns the names of the variables that do not agree with the type of their field.
+// A ParseError contains only the name of the field, so this parses each variable alone.
+func wrongTypes[T any](vars map[string]string) []string {
+	params, err := env.GetFieldParams(new(T))
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, p := range params {
+		one := map[string]string{p.Key: vars[p.Key]}
+		if _, err := env.ParseAsWithOptions[T](env.Options{Environment: one}); errors.Is(err, env.ParseError{}) {
+			names = append(names, p.Key)
+		}
+	}
+	return names
 }
 
 func isHTTPURL(s string) bool {

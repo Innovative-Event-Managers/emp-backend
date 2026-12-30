@@ -78,38 +78,62 @@ func TestLoad(t *testing.T) {
 }
 
 // No field of Config can cause a type error, so this test has its own struct.
+// Both fields have the name Timeout, because the error must show which variable is wrong.
 func TestWithoutValues(t *testing.T) {
-	type typed struct {
-		Timeout time.Duration `env:"TIMEOUT"`
+	type group struct {
+		First struct {
+			Timeout time.Duration `env:"FIRST_TIMEOUT" envDefault:"5s"`
+		}
+		Second struct {
+			Timeout time.Duration `env:"SECOND_TIMEOUT"`
+		}
+		List []struct {
+			Timeout time.Duration `env:"TIMEOUT"`
+		} `envPrefix:"LIST"`
 	}
-	_, typeErr := env.ParseAsWithOptions[typed](env.Options{
-		Environment: map[string]string{"TIMEOUT": "secret-password"},
-	})
 	secret := errors.New("secret-password")
 
 	tests := map[string]struct {
-		err  error
+		vars map[string]string
+		err  error // in place of the error of the library
 		want string
 	}{
-		"wrong type":             {err: typeErr, want: "Timeout"},
-		"unknown error in a set": {err: env.AggregateError{Errors: []error{secret}}, want: "*errors.errorString"},
-		"unknown error":          {err: secret, want: "*errors.errorString"},
+		"no error": {vars: map[string]string{"FIRST_TIMEOUT": "1s", "SECOND_TIMEOUT": "2s"}},
+		"wrong type": {
+			vars: map[string]string{"FIRST_TIMEOUT": "1s", "SECOND_TIMEOUT": "secret-password"},
+			want: "SECOND_TIMEOUT has a wrong value",
+		},
+		"two wrong types": {
+			vars: map[string]string{"FIRST_TIMEOUT": "secret-password", "SECOND_TIMEOUT": "secret-password"},
+			want: "FIRST_TIMEOUT has a wrong value\nSECOND_TIMEOUT has a wrong value",
+		},
+		"wrong type in a list": {
+			vars: map[string]string{"LIST_0_TIMEOUT": "secret-password"},
+			want: "a variable has a wrong value",
+		},
+		"not set": {
+			err:  env.AggregateError{Errors: []error{env.VarIsNotSetError{Key: "TOKEN"}}},
+			want: `required environment variable "TOKEN" is not set`,
+		},
+		"unknown error in a set": {
+			err:  env.AggregateError{Errors: []error{secret}},
+			want: "read the environment: *errors.errorString",
+		},
+		"unknown error": {err: secret, want: "read the environment: *errors.errorString"},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
-			err := withoutValues(tt.err)
+			err := tt.err
 			if err == nil {
-				t.Fatal("expected an error")
+				_, err = env.ParseAsWithOptions[group](env.Options{Environment: tt.vars})
 			}
-			if !strings.Contains(err.Error(), tt.want) {
-				t.Errorf("error %q does not contain %s", err, tt.want)
+			got := ""
+			if err := withoutValues[group](err, tt.vars); err != nil {
+				got = err.Error()
 			}
-			if strings.Contains(err.Error(), "secret-password") {
-				t.Error("the error contains a secret value")
+			if got != tt.want {
+				t.Errorf("got the error %q, want %q", got, tt.want)
 			}
 		})
-	}
-	if err := withoutValues(nil); err != nil {
-		t.Errorf("unexpected error: %v", err)
 	}
 }
