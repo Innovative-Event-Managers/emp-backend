@@ -44,6 +44,15 @@ services:
       timeout: 5s
       retries: 30
 
+  # Traces of the local backend, with a web page on http://localhost:10428/select/vmui
+  # There is no healthcheck, because the image has no shell. The backend sends the traces again.
+  local-traces:
+    image: victoriametrics/victoria-traces:v0.13.0 # the same version as in the cluster
+    command: ["-storageDataPath=/storage", "-retentionPeriod=7d", "-memory.allowedBytes=128MiB"]
+    ports: ["127.0.0.1:10428:10428"]
+    volumes: ["traces:/storage"]
+
 volumes:
   db-dev:
   minio:
+  traces:

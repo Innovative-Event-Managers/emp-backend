@@ -27,10 +27,22 @@ You need Go, Docker with Compose, `make` and the Doppler CLI, with access to the
 | `local-db` | `localhost:15432`, database `app_dev` | Development data |
 | `tests-only-db` | `localhost:15434`, database `app_tests_only` | Only for `make test`, which deletes all its data |
 | `local-s3` | `localhost:9000`, console on `http://localhost:9001` | S3-compatible storage. The backend does not use it yet |
+| `local-traces` | `http://localhost:10428/select/vmui` | Traces of the local backend. A trace appears after approximately one minute |
 
 The settings come from the Doppler config `local`. Do not make `.env` files. The local users and passwords are in `docker-compose.yml`. They are not secrets.
 
 To delete all local data and start again, run `docker compose down --volumes`.
+
+## Logs and traces
+
+Each request makes one log line and one trace. The log line has the field `trace_id`. Health checks of Kubernetes make none.
+
+| Data | Address | How to select the environment |
+|---|---|---|
+| Logs, 14 days | `https://logs.eventmanagers.fyi/select/vmui` | `{kubernetes.pod_namespace="test",kubernetes.container_name="be"}` |
+| Traces, 7 days | `https://traces.eventmanagers.fyi/select/vmui` | `"resource_attr:deployment.environment.name":="test"` |
+
+Use `prod` in place of `test` for production. To go from a log line to its trace, copy the `trace_id` and select **TraceID** in the menu of the traces page. On your computer, the logs are only in the terminal.
 
 ## Read the test database in the cluster
 

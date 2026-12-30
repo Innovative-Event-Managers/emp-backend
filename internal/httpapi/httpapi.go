@@ -22,14 +22,14 @@ type status struct {
 	Version string `json:"version"`
 }
 
-// New returns the handler with all routes.
+// New returns the handler with all routes. Each request gets a log line and a trace.
 func New(db Pinger, version string) http.Handler {
 	mux := http.NewServeMux()
 
 	// The process runs. This check does not use the database, so a database
 	// fault does not restart the pods.
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, status{Status: "ok", Version: version})
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(r.Context(), w, http.StatusOK, status{Status: "ok", Version: version})
 	})
 
 	// The database answers. The migrations and the settings are complete,
@@ -38,21 +38,21 @@ func New(db Pinger, version string) http.Handler {
 		ctx, cancel := context.WithTimeout(r.Context(), readyTimeout)
 		defer cancel()
 		if err := db.Ping(ctx); err != nil {
-			slog.Warn("the database does not answer", "error", err)
-			writeJSON(w, http.StatusServiceUnavailable, status{Status: "not ready", Version: version})
+			slog.WarnContext(ctx, "the database does not answer", "error", err)
+			writeJSON(ctx, w, http.StatusServiceUnavailable, status{Status: "not ready", Version: version})
 			return
 		}
-		writeJSON(w, http.StatusOK, status{Status: "ok", Version: version})
+		writeJSON(ctx, w, http.StatusOK, status{Status: "ok", Version: version})
 	})
 
-	return mux
+	return observe(mux)
 }
 
-func writeJSON(w http.ResponseWriter, code int, body any) {
+func writeJSON(ctx context.Context, w http.ResponseWriter, code int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(code)
 	if err := json.NewEncoder(w).Encode(body); err != nil {
-		slog.Warn("write the response", "error", err)
+		slog.WarnContext(ctx, "write the response", "error", err)
 	}
 }
