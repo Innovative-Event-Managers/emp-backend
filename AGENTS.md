@@ -15,16 +15,17 @@ Go backend of the Events Platform. It uses PostgreSQL and runs in Kubernetes. Th
 actionlint            # for a change in .github/workflows
 gofmt -l .            # must print nothing
 go vet ./...
-make test             # needs Docker. Plain "go test" skips the database test
+make test             # needs Docker. Plain "go test" skips the database tests
 ```
 
-The database test deletes the schema `public`. It accepts only the database `app_tests_only` on localhost, which `docker-compose.yml` and CI make. Do not weaken this check, and never set `TEST_DATABASE_URL` in Doppler. Never use the port of `make test-db-tunnel` (55433) for it or for `DATABASE_URL`: that is the shared `test` database.
+The database tests delete the schema `public`. They accept only the database `app_tests_only` on localhost, which `docker-compose.yml` and CI make. Only `internal/migrator` can use this database, because Go tests the packages at the same time. Do not weaken this check, and never set `TEST_DATABASE_URL` in Doppler. Never use the port of `make test-db-tunnel` (55433) for them or for `DATABASE_URL`: that is the shared `test` database.
 
 ## Structure
 
 - `cmd/api`: start and stop of the process. No business logic.
 - `internal/config`: settings from the environment. `APP_ENV` comes from Doppler, `DATABASE_URL` from CloudNativePG. On a developer computer, both come from the Doppler config `local`.
-- `internal/database`: the connection pool and the migrations.
+- `internal/database`: the connection pool.
+- `internal/migrator`: applies the migrations at the start of the service.
 - `internal/httpapi`: the HTTP routes. `observe` makes one log line and one trace for each request.
 - `internal/telemetry`: the start of the traces, and the `trace_id` in the logs. `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` comes from the Deployment or the `Makefile`. If it is empty, there are no traces, and the service works as usual.
 
@@ -42,7 +43,9 @@ The database test deletes the schema `public`. It accepts only the database `app
 
 ## Migrations
 
-- Files are in `internal/database/migrations`, with the name `NNNNN_name.sql` and the goose format. Never change a file that is in `dev` or `main`. Add a new one.
+- Files are in `internal/migrator/ddls/YYYY`, with the name `NNNNN_name.sql` and the goose format. Never change a file that is in `dev` or `main`. Add a new one.
+- The numbers continue in a new year: `2026/00014`, then `2027/00015`. goose sorts by the number and ignores the folder.
+- Each file needs a Down section that reverts its Up section. The tests run the Down section, but the service never does. A Down section restores the schema, not deleted data.
 - The old and the new version run together during an update. Thus each migration must work with both versions (expand and contract):
   1. Expand: add the new column or table. The code writes to both.
   2. Contract, in a later release: remove the old one when no version uses it.

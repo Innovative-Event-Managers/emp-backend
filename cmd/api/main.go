@@ -15,6 +15,7 @@ import (
 	"github.com/Innovative-Event-Managers/emp-backend/internal/config"
 	"github.com/Innovative-Event-Managers/emp-backend/internal/database"
 	"github.com/Innovative-Event-Managers/emp-backend/internal/httpapi"
+	"github.com/Innovative-Event-Managers/emp-backend/internal/migrator"
 	"github.com/Innovative-Event-Managers/emp-backend/internal/telemetry"
 )
 
@@ -66,7 +67,7 @@ func run() error {
 
 	// The server starts after the migrations. Until then the startup probe
 	// gets no answer, so the pod receives no traffic.
-	if err := database.Migrate(ctx, pool); err != nil {
+	if err := migrator.New(pool).Up(ctx); err != nil {
 		return fmt.Errorf("run the migrations: %w", err)
 	}
 
