@@ -23,7 +23,7 @@ The database tests delete the schema `public`. They accept only the database `ap
 ## Structure
 
 - `cmd/api`: start and stop of the process. No business logic.
-- `internal/config`: settings from the environment. `APP_ENV` comes from Doppler, `DATABASE_URL` from CloudNativePG. On a developer computer, both come from the Doppler config `local`.
+- `internal/config`: settings from the environment. `APP_ENV` comes from Doppler, `DATABASE_URL` from CloudNativePG. On a developer computer, both come from the Doppler config `local`. To add a setting, add a tagged field to the struct of its area. Before the merge, add a required variable to Doppler or to the Deployment, because without it the new pod does not start. Never return or log an error of `caarlos0/env` directly, because it can contain the value.
 - `internal/database`: the connection pool.
 - `internal/migrator`: applies the migrations at the start of the service.
 - `internal/httpapi`: the HTTP routes. `observe` makes one log line and one trace for each request.

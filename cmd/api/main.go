@@ -42,12 +42,12 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	cfg, err := config.Load(os.Getenv)
+	cfg, err := config.Load(os.Environ())
 	if err != nil {
 		return fmt.Errorf("read the configuration: %w", err)
 	}
 
-	stopTraces, err := telemetry.StartTraces(ctx, cfg.TracesURL, cfg.AppEnv, version)
+	stopTraces, err := telemetry.StartTraces(ctx, cfg.Traces.URL, cfg.App.Env, version)
 	if err != nil {
 		return fmt.Errorf("start the traces: %w", err)
 	}
@@ -59,7 +59,7 @@ func run() error {
 		}
 	}()
 
-	pool, err := database.Open(ctx, cfg.DatabaseURL)
+	pool, err := database.Open(ctx, cfg.DB.URL)
 	if err != nil {
 		return fmt.Errorf("open the database: %w", err)
 	}
@@ -84,7 +84,7 @@ func run() error {
 	serveErr := make(chan error, 1)
 	go func() { serveErr <- server.ListenAndServe() }()
 	slog.InfoContext(ctx, "the service is ready",
-		"version", version, "env", cfg.AppEnv, "addr", listenAddr, "traces", cfg.TracesURL != "")
+		"version", version, "env", cfg.App.Env, "addr", listenAddr, "traces", cfg.Traces.URL != "")
 
 	select {
 	case err := <-serveErr:
